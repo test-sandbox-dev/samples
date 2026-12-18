@@ -4,13 +4,47 @@
 Few examples of service implementation
 
 ### .Net
-- **/service/dotnet/server-p12** .Net service with \*.p12 (\*.pfx) server certificate
-- **/service/dotnet/server-pem** .Net service with server TLS configuration using PEM certificate and key files
+- **/service/dotnet/p12-file** .Net service with \*.p12 (\*.pfx) server certificate
+- **/service/dotnet/pem-files** .Net service with server TLS configuration using PEM certificate and key files
 
-When running from IDE make sure to select `https` profile. To start the sample app with the `https` profile from the command line, use the following command:
+Both projects share user secrets id `TestSandbox.Samples`. Certificate passwords are not stored in `appsettings.json`. Configure the password once (applies to both samples):
 
 ```sh
-dotnet run --launch-profile https
+dotnet user-secrets set "Kestrel:Certificates:Default:Password" "<certificate-password>" --id TestSandbox.Samples
+```
+
+You can also run the same command from either project directory without `--id` (the id comes from the `.csproj`).
+
+To start a sample from the command line:
+
+```sh
+dotnet run
+```
+
+### Docker
+
+Both samples listen on HTTPS port 8080. Map host port 8080 and ensure `local.test-sandbox.dev` resolves to the container host (see hosts-file section below). The certificate hostname must match that name.
+
+User secrets are not available in containers. Pass the password with an environment variable:
+
+**p12-file:**
+
+```sh
+cd service/dotnet/p12-file
+docker build -t p12-file .
+docker run --rm -p 8080:8080 \
+  -e Kestrel__Certificates__Default__Password='<certificate-password>' \
+  p12-file
+```
+
+**pem-files:**
+
+```sh
+cd service/dotnet/pem-files
+docker build -t pem-files .
+docker run --rm -p 8080:8080 \
+  -e Kestrel__Certificates__Default__Password='<certificate-password>' \
+  pem-files
 ```
 
 ## Client samples
@@ -41,11 +75,11 @@ browser or other tool.
 
 To convert a P12 (PFX) file to PEM files with a full chain and encrypted private key, you can use the following OpenSSL commands:
 
-1. Extract the private key from the P12 file and encrypt it:
+1. Extract the private key from the P12 file and encrypt it as PKCS#8 (required by .NET):
 
 ```sh
-openssl pkcs12 -in cert.p12 -nocerts -out key.pem -nodes
-openssl rsa -in key.pem -out keyenc.pem -aes256
+openssl pkcs12 -in cert.p12 -nocerts -nodes -out key.pem
+openssl pkcs8 -topk8 -v1 PBE-SHA1-3DES -in key.pem -out keyenc.pem
 ```
 
 2. Extract the full chain (certificate and intermediate certificates) from the P12 file:
@@ -56,5 +90,4 @@ openssl pkcs12 -in cert.p12 -nokeys -out cert.pem
 
 Replace `cert.p12` with the path to your P12 file. The `keyenc.pem` file will contain the encrypted private key, and the `cert.pem` file will contain the full certificate chain.
 
-These PEM files can then be used in the `appsettings.Development.json` configuration. Note that .Net requires encrypted PEM key.
-
+These PEM files can then be used in the application configuration. Note that .Net requires encrypted PEM key.
